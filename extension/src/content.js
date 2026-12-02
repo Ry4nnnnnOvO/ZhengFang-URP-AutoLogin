@@ -1,16 +1,39 @@
 /**
- * content script：教务系统登录页自动登录
+ * content script：正方 URP 教务系统登录页自动登录
  *
- * 流程：填账号密码 → 取验证码图 → 交给本地 OCR 宿主识别 → 填验证码 → 点登录
- * 安全：只有在“验证码错”时才自动换图重试；密码错/账号锁定立即停手
- * 日志：仅记录账号（脱敏）、验证码、票数、结果，不记录密码
+ * 由 background 在匹配用户配置的站点时动态注入。
+ * 流程：填账号密码 → 取验证码图 → 本地 OCR 识别 → 填验证码 → 点登录
+ * 安全：仅“验证码错”自动换图重试；密码错/账号锁定立即停手
+ * 日志：记录账号（脱敏）、验证码、票数、结果，不记录密码
  */
 (function () {
   'use strict';
 
-  const K_RETRY = 'ncnu.login.retry';
-  const K_PENDING = 'ncnu.login.pending';
-  const K_LAST_OCR = 'ncnu.login.lastOcr';
+  // 防止重复注入（同一页面可能被 background 多次触发）
+  if (window.__urpAutoLoginLoaded) return;
+  window.__urpAutoLoginLoaded = true;
+
+  // 正方 URP 常见选择器；不同版本可能略有差异，按顺序取第一个命中的
+  const SEL = {
+    user:       ['#input_username', 'input[name="j_username"]', 'input[name="username"]'],
+    pass:       ['#input_password', 'input[name="j_password"]', 'input[name="password"]'],
+    captcha:    ['#input_checkcode', 'input[name="j_captcha"]', 'input[name="captcha"]'],
+    captchaImg: ['#captchaImg', 'img[src*="captcha"]', 'img[id*="aptcha"]'],
+    submit:     ['#loginButton', 'input[type="submit"]', 'button[type="submit"]'],
+    token:      ['#tokenValue', 'input[name="tokenValue"]']
+  };
+
+  function pick(list) {
+    for (const s of list) {
+      const el = document.querySelector(s);
+      if (el) return el;
+    }
+    return null;
+  }
+
+  const K_RETRY = 'urp.login.retry';
+  const K_PENDING = 'urp.login.pending';
+  const K_LAST_OCR = 'urp.login.lastOcr';
 
   let settings = null;
   let busy = false;
@@ -22,7 +45,7 @@
     return new Promise((resolve) => {
       const t0 = Date.now();
       (function tick() {
-        const el = $(selector);
+        const el = Array.isArray(selector) ? pick(selector) : $(selector);
         if (el) return resolve(el);
         if (Date.now() - t0 > (timeout || 5000)) return resolve(null);
         setTimeout(tick, 120);
@@ -81,7 +104,7 @@
   function ensureBar() {
     if (bar) return;
     hostEl = document.createElement('div');
-    hostEl.id = '__ncnu_login_tips';
+    hostEl.id = '__urp_login_tips';
     hostEl.style.cssText = 'all:initial;position:fixed;z-index:2147483647;top:12px;left:50%;transform:translateX(-50%);';
     const shadow = hostEl.attachShadow({ mode: 'open' });
     shadow.innerHTML = `
@@ -130,7 +153,7 @@
   }
 
   function isLockedByForm() {
-    const btn = $('#loginButton');
+    const btn = pick(SEL.submit);
     const remain = $('#remainingTime');
     if (btn && btn.disabled) return true;
     if (remain && remain.value && Number(remain.value) > 0) return true;
@@ -148,7 +171,7 @@
   }
 
   function focusCaptcha() {
-    const box = $('#input_checkcode');
+    const box = pick(SEL.captcha);
     if (!box) return;
     box.focus();
     try { box.select(); } catch (e) { /* noop */ }
@@ -188,8 +211,8 @@
   }
 
   async function fillCredentials() {
-    const u = $('#input_username');
-    const p = $('#input_password');
+    const u = pick(SEL.user);
+    const p = pick(SEL.pass);
     if (!u || !p) return false;
 
     const wantU = String(settings.username || '');
@@ -217,14 +240,14 @@
   }
 
   async function submitLogin() {
-    const btn = $('#loginButton');
+    const btn = pick(SEL.submit);
     if (!btn || btn.disabled) return false;
 
     // 点击前最后一刻再写一遍：防止浏览器密码管理器/延迟脚本在这 250ms 内
     // 把输入框覆盖成别的值，导致 encodePass() 加密的是旧密码。
     const s = settings || {};
-    const elU = $('#input_username');
-    const elP = $('#input_password');
+    const elU = pick(SEL.user);
+    const elP = pick(SEL.pass);
     if (s.forceFill !== false) {
       if (elU) setValue(elU, String(s.username || ''));
       if (elP && s.storePassword !== false) setValue(elP, String(s.password || ''));
@@ -270,8 +293,8 @@
       }
       if (err && err !== 'badCaptcha') {
         sessionStorage.removeItem(K_PENDING);
-        const pu = $('#input_username');
-        const pp = $('#input_password');
+        const pu = pick(SEL.user);
+        const pp = pick(SEL.pass);
         await logEvent('fail', {
           error: err,
           pageAccount: (pu && pu.value) || '',
@@ -318,8 +341,8 @@
         autoSubmit: s.autoSubmit !== false
       });
 
-      const elU = $('#input_username');
-      const elP = $('#input_password');
+      const elU = pick(SEL.user);
+      const elP = pick(SEL.pass);
       const beforeAccount = (elU && elU.value) || '';
       const beforePassLen = ((elP && elP.value) || '').length;
 
@@ -331,7 +354,7 @@
         account: (elU && elU.value) || '',
         forced: s.forceFill !== false
       });
-      const img = await waitFor('#captchaImg', 4000);
+      const img = await waitFor(SEL.captchaImg, 4000);
       if (!img) { showBar('找不到验证码图片', 'err', '', 8000); return; }
       await waitImage(img, 4000);
 
@@ -349,7 +372,7 @@
       const ms = Number(res.ms || (Date.now() - t0));
       await logEvent('ocr', { text, votes, ms, engine: s.mode, error: r && r.error });
 
-      const box = $('#input_checkcode');
+      const box = pick(SEL.captcha);
       if (!box) { showBar('找不到验证码输入框', 'err', '', 8000); return; }
       setValue(box, text);
       sessionStorage.setItem(K_LAST_OCR, text);
@@ -370,7 +393,7 @@
         return;
       }
 
-      const tokEl = $('#tokenValue');
+      const tokEl = pick(SEL.token);
       await logEvent('submit', {
         account: (elU && elU.value) || '',
         captcha: text,
@@ -389,9 +412,9 @@
 
   /** 用户手动输入 4 位后回车提交 */
   function installManualSubmit() {
-    const box = $('#input_checkcode');
-    if (!box || box.dataset.ncnuBound) return;
-    box.dataset.ncnuBound = '1';
+    const box = pick(SEL.captcha);
+    if (!box || box.dataset.urpBound) return;
+    box.dataset.urpBound = '1';
     box.addEventListener('keydown', async (e) => {
       if (e.key !== 'Enter') return;
       if (String(box.value || '').length < 4) return;
@@ -428,7 +451,7 @@
     if (!isLoginFlow()) { await afterLogin(); return; }
 
     const s = await getSettingsCached(true);
-    const btn = await waitFor('#loginButton', 8000);
+    const btn = await waitFor(SEL.submit, 8000);
     if (btn) installManualSubmit();
 
     if (s.autoLoginOnLoad === false) return;

@@ -1,4 +1,4 @@
-# NCNU jwxt captcha OCR host installer (Edge / Chrome native messaging)
+# URP 教务验证码识别宿主安装脚本 (Edge / Chrome native messaging)
 # 1) locate a Python that already has ddddocr
 # 2) write the native-messaging host manifest
 # 3) register it under HKCU (no admin rights needed)
@@ -12,8 +12,8 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $here
 $hostPy = Join-Path $here 'host.py'
 $hostBat = Join-Path $here 'host.bat'
-$manifestPath = Join-Path $here 'cn.edu.ncnu.jwxt.ocr.json'
-$HOST_NAME = 'cn.edu.ncnu.jwxt.ocr'
+$manifestPath = Join-Path $here 'app.urp.autologin.ocr.json'
+$HOST_NAME = 'app.urp.autologin.ocr'
 $EXT_ID = 'honmnhjjcghkeanbpagfihfkajdkaaea'
 
 function Test-Ddddocr([string]$exe) {
@@ -25,7 +25,7 @@ function Test-Ddddocr([string]$exe) {
 
 Write-Host '[1/4] locate python'
 $candidates = New-Object System.Collections.ArrayList
-if ($env:NCNU_PY) { [void]$candidates.Add($env:NCNU_PY) }
+if ($env:URP_PY) { [void]$candidates.Add($env:URP_PY) }
 [void]$candidates.Add((Join-Path $root 'python\python.exe'))
 [void]$candidates.Add((Join-Path $root 'python\pythonw.exe'))
 [void]$candidates.Add("$env:USERPROFILE\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe")
@@ -49,7 +49,7 @@ if (-not $found) {
     Write-Host '  FAILED: no Python with ddddocr found.'
     Write-Host '  Install it first:'
     Write-Host '    python -m pip install ddddocr -i https://pypi.tuna.tsinghua.edu.cn/simple'
-    Write-Host '  Then re-run this script. Custom python? set $env:NCNU_PY first.'
+    Write-Host '  Then re-run this script. Custom python? set $env:URP_PY first.'
     exit 1
 }
 $pyw = $found -replace 'python\.exe$', 'pythonw.exe'
@@ -60,7 +60,7 @@ Set-Content -LiteralPath (Join-Path $here 'python_path.txt') -Value $found -Enco
 Write-Host '[2/4] write host manifest'
 $manifest = [ordered]@{
     name            = $HOST_NAME
-    description     = 'NCNU jwxt captcha OCR host (ddddocr)'
+    description     = 'URP jwxt captcha OCR host (ddddocr)'
     path            = $hostBat
     type            = 'stdio'
     allowed_origins = @("chrome-extension://$EXT_ID/")
@@ -86,4 +86,4 @@ Write-Host "  host.py  -> $(Test-Path -LiteralPath $hostPy)"
 Write-Host "  host.bat -> $(Test-Path -LiteralPath $hostBat)"
 Write-Host ''
 Write-Host "DONE. Extension id must be: $EXT_ID"
-Write-Host 'Reload the extension, then open http://jwxtxs.ncnu.edu.cn/login'
+Write-Host 'Reload the extension, then open your school login page.'

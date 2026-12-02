@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-NCNU 教务系统验证码识别宿主（Native Messaging / HTTP 双模式）
+正方 URP 教务系统验证码识别宿主（Native Messaging / HTTP 双模式）
 
 模式一（默认，Edge 扩展自动拉起）：
     Edge 通过 Native Messaging 建立 stdin/stdout 管道，本进程按需启动、

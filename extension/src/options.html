@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>NCNU 教务一键登录 · 设置</title>
+<title>正方 URP 教务自动登录 · 设置</title>
 <style>
   :root {
     --bg:#f6f7f9; --card:#fff; --line:#e5e7eb; --text:#111827; --sub:#6b7280;
@@ -45,8 +45,27 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>NCNU 教务一键登录</h1>
+  <h1>正方 URP 教务自动登录</h1>
   <p class="lead">账号只存在本机浏览器扩展存储里；验证码由本机 ddddocr 宿主识别（图片不经网络）。</p>
+
+  <div class="card">
+    <h2>教务系统</h2>
+    <div class="row">
+      <label class="k" for="siteHost">站点域名</label>
+      <input id="siteHost" type="text" autocomplete="off" placeholder="jwxt.example.edu.cn">
+    </div>
+    <p class="hint">填正方教务系统的域名，不带 <code>http://</code> 和路径。例如登录页是
+      <code>http://jwxt.example.edu.cn/login</code>，就填 <code>jwxt.example.edu.cn</code>。</p>
+    <div class="row">
+      <label class="k">站点权限</label>
+      <span class="inline">
+        <button id="btnGrant">授权访问</button>
+        <button id="btnRevoke">撤销授权</button>
+        <span id="grantStatus" class="status"></span>
+      </span>
+    </div>
+    <p class="hint">扩展默认不读取任何网页；只有你授权的站点才会注入登录脚本。</p>
+  </div>
 
   <div class="card">
     <h2>账号</h2>

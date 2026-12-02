@@ -7,7 +7,7 @@ __pycache__/
 # 个人配置与生成物
 extension/src/preset.json
 host/python_path.txt
-host/cn.edu.ncnu.jwxt.ocr.json
+host/app.urp.autologin.ocr.json
 
 # 开发期临时文件
 _src_backup/

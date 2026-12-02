@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 
 const FIELDS = {
+  siteHost: 'text',
   username: 'text',
   password: 'text',
   storePassword: 'bool',
@@ -154,7 +155,7 @@ $('btnLogDownload').addEventListener('click', () => {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   a.href = url;
-  a.download = `ncnu-login-log-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.txt`;
+  a.download = `urp-login-log-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.txt`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 });
@@ -168,4 +169,46 @@ $('btnLogClear').addEventListener('click', async () => {
 
 loadLog();
 
+/* ---------------- 站点授权 ---------------- */
+
+function normHost(v) {
+  return String(v || '').trim().toLowerCase()
+    .replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+}
+
+async function grantOrigins() {
+  const h = normHost($('siteHost').value);
+  if (!h) return null;
+  return [`http://${h}/*`, `https://${h}/*`];
+}
+
+async function refreshGrant() {
+  const origins = await grantOrigins();
+  const st = $('grantStatus');
+  if (!origins) { st.textContent = '先填站点域名'; st.className = 'status'; return; }
+  const ok = await chrome.permissions.contains({ origins });
+  st.textContent = ok ? '已授权' : '未授权';
+  st.className = 'status ' + (ok ? 'ok' : 'warn');
+}
+
+$('btnGrant').addEventListener('click', async () => {
+  const origins = await grantOrigins();
+  if (!origins) { $('grantStatus').textContent = '先填站点域名'; return; }
+  const ok = await chrome.permissions.request({ origins });
+  $('grantStatus').textContent = ok ? '已授权' : '用户拒绝授权';
+  $('grantStatus').className = 'status ' + (ok ? 'ok' : 'err');
+  if (ok) await chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings: { siteHost: normHost($('siteHost').value) } });
+});
+
+$('btnRevoke').addEventListener('click', async () => {
+  const origins = await grantOrigins();
+  if (!origins) return;
+  await chrome.permissions.remove({ origins });
+  refreshGrant();
+});
+
+$('siteHost').addEventListener('change', refreshGrant);
+
+
+refreshGrant();
 load();

@@ -1,12 +1,17 @@
 /**
- * 后台 service worker：配置存储、统计、以及把验证码图片转发给本地识别宿主。
- * 支持两种通道：Native Messaging（默认）与 HTTP（127.0.0.1）。
+ * 后台 service worker
+ *
+ * 职责：
+ *  1. 按用户配置的教务站点，动态注入 content script（避免写死域名、避免全站注入）
+ *  2. 把验证码图片转发给本地 OCR 宿主（Native Messaging，或 HTTP 兜底）
+ *  3. 保存配置、统计与脱敏调试日志
  */
 
-const HOST_NAME = 'cn.edu.ncnu.jwxt.ocr';
+const HOST_NAME = 'app.urp.autologin.ocr';
 
 const DEFAULTS = {
   settings: {
+    siteHost: '',          // 教务系统域名，如 jwxt.example.edu.cn
     username: '',
     password: '',
     storePassword: true,
@@ -15,23 +20,17 @@ const DEFAULTS = {
     httpPort: 8765,
     submitDelay: 250,
     maxRetry: 2,
-    minVotes: 5,           // 投票一致的变体数低于该值则视为不可靠
-    forceFill: true,       // 强制用配置的账号密码覆盖输入框（防浏览器自动填充别人的账号）
+    minVotes: 5,
+    forceFill: true,
     autoLoginOnLoad: true
   },
   stats: {
-    attempts: 0,
-    ok: 0,
-    captchaFail: 0,
-    lastLoginAt: 0,
-    lastOcr: '',
-    lastOcrMs: 0,
-    lastAccount: '',
-    lastError: ''
+    attempts: 0, ok: 0, captchaFail: 0,
+    lastLoginAt: 0, lastOcr: '', lastOcrMs: 0, lastAccount: '', lastError: ''
   }
 };
 
-/* ---------------- 存储 ---------------- */
+/* ---------------- 配置 ---------------- */
 
 async function getSettings() {
   const got = await chrome.storage.local.get(['settings']);
@@ -39,8 +38,7 @@ async function getSettings() {
 }
 
 async function saveSettings(patch) {
-  const cur = await getSettings();
-  const next = Object.assign({}, cur, patch || {});
+  const next = Object.assign({}, await getSettings(), patch || {});
   await chrome.storage.local.set({ settings: next });
   return next;
 }
@@ -60,7 +58,41 @@ async function bumpStats(delta) {
   return s;
 }
 
-/* ---------------- Native Messaging ---------------- */
+/** 初始化：可用 preset.json 预填账号，但不会覆盖用户已保存的配置 */
+async function ensureDefaults() {
+  const got = await chrome.storage.local.get(['settings', 'stats']);
+  const patch = {};
+  if (!got.settings) {
+    let preset = {};
+    try {
+      const r = await fetch(chrome.runtime.getURL('src/preset.json'));
+      if (r.ok) preset = await r.json();
+    } catch (e) { /* 没有 preset 就用默认值 */ }
+    patch.settings = Object.assign({}, DEFAULTS.settings, preset);
+  }
+  if (!got.stats) patch.stats = DEFAULTS.stats;
+  if (Object.keys(patch).length) await chrome.storage.local.set(patch);
+}
+
+chrome.runtime.onInstalled.addListener(() => { ensureDefaults(); });
+chrome.runtime.onStartup.addListener(() => { ensureDefaults(); });
+
+/* ---------------- 调试日志（不含密码） ---------------- */
+
+async function addLog(entry) {
+  const got = await chrome.storage.local.get(['debuglog']);
+  const arr = got.debuglog || [];
+  arr.unshift(Object.assign({ t: Date.now() }, entry));
+  while (arr.length > 100) arr.pop();
+  await chrome.storage.local.set({ debuglog: arr });
+  return arr.length;
+}
+
+async function getLog() {
+  return (await chrome.storage.local.get(['debuglog'])).debuglog || [];
+}
+
+/* ---------------- 本地 OCR 宿主 ---------------- */
 
 let port = null;
 let seq = 1;
@@ -79,7 +111,7 @@ function ensurePort() {
     port = chrome.runtime.connectNative(HOST_NAME);
   } catch (e) {
     port = null;
-    throw new Error('无法启动本机识别宿主：' + (e && e.message ? e.message : e));
+    throw new Error('无法启动本地识别宿主：' + ((e && e.message) || e));
   }
   port.onMessage.addListener((msg) => {
     if (!msg || msg.id === undefined) return;
@@ -91,7 +123,7 @@ function ensurePort() {
   });
   port.onDisconnect.addListener(() => {
     const le = chrome.runtime.lastError;
-    const why = le && le.message ? le.message : 'native host 连接已断开';
+    const why = (le && le.message) || 'native host 连接已断开';
     port = null;
     rejectAll(why);
   });
@@ -106,7 +138,7 @@ function callHost(payload, timeoutMs = 25000) {
     const timer = setTimeout(() => {
       if (waiters.has(id)) {
         waiters.delete(id);
-        reject(new Error('识别宿主响应超时（' + Math.round(timeoutMs / 1000) + 's）'));
+        reject(new Error('识别宿主响应超时'));
       }
     }, timeoutMs);
     try {
@@ -119,12 +151,12 @@ function callHost(payload, timeoutMs = 25000) {
   });
 }
 
-async function callHttp(payload, port) {
-  const url = 'http://127.0.0.1:' + (port || 8765) + '/ocr';
-  const r = await fetch(url, {
+async function callHttp(payload) {
+  const s = await getSettings();
+  const r = await fetch('http://127.0.0.1:' + (s.httpPort || 8765) + '/ocr', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(Object.assign({ }, payload))
+    body: JSON.stringify(payload)
   });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
@@ -138,17 +170,12 @@ async function doPing(mode, httpPort) {
   return await callHost({ cmd: 'ping' }, 8000);
 }
 
-async function doOcr(base64, opts) {
+async function doOcr(base64) {
   const s = await getSettings();
-  const mode = (opts && opts.mode) || s.mode || 'native';
   const payload = { cmd: 'ocr', image: base64, vote: true };
-  const res = mode === 'http' ? await callHttp(payload, s.httpPort) : await callHost(payload);
+  const res = s.mode === 'http' ? await callHttp(payload) : await callHost(payload);
   if (!res || res.ok === false) throw new Error((res && res.error) || '识别失败');
-  await bumpStats({
-    lastOcr: res.text || '',
-    lastOcrMs: res.ms || 0,
-    lastError: ''
-  });
+  await bumpStats({ lastOcr: res.text || '', lastOcrMs: res.ms || 0, lastError: '' });
   return res;
 }
 
@@ -159,19 +186,49 @@ function disconnectHost() {
   }
 }
 
-async function addLog(entry) {
-  const got = await chrome.storage.local.get(['debuglog']);
-  const arr = got.debuglog || [];
-  arr.unshift(Object.assign({ t: Date.now() }, entry));
-  while (arr.length > 100) arr.pop();
-  await chrome.storage.local.set({ debuglog: arr });
-  return arr.length;
+/* ---------------- 按站点动态注入 content script ---------------- */
+
+function normalizeSite(v) {
+  return String(v || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/.*$/, '');
 }
 
-async function getLog() {
-  const got = await chrome.storage.local.get(['debuglog']);
-  return got.debuglog || [];
+function matchSite(url, siteHost) {
+  const s = normalizeSite(siteHost);
+  if (!s) return false;
+  let u;
+  try { u = new URL(url); } catch (e) { return false; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  const h = u.hostname.toLowerCase();
+  return h === s || h.endsWith('.' + s);
 }
+
+async function hasOriginPermission(url) {
+  try {
+    const u = new URL(url);
+    return await chrome.permissions.contains({ origins: [u.protocol + '//' + u.host + '/*'] });
+  } catch (e) {
+    return false;
+  }
+}
+
+async function inject(tabId, url) {
+  const s = await getSettings();
+  if (!matchSite(url, s.siteHost)) return;
+  if (!(await hasOriginPermission(url))) return;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['src/content.js'] });
+  } catch (e) {
+    // 页面可能正在加载或已被自动化控制，忽略
+  }
+}
+
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status === 'complete' && tab && tab.url) inject(tabId, tab.url);
+});
 
 /* ---------------- 消息路由 ---------------- */
 
@@ -179,47 +236,40 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     try {
       switch (msg && msg.type) {
-        case 'PING': {
-          const r = await doPing(msg.mode, msg.httpPort);
-          sendResponse({ ok: true, info: r });
+        case 'PING':
+          sendResponse({ ok: true, info: await doPing(msg.mode, msg.httpPort) });
           break;
-        }
-        case 'OCR': {
-          const r = await doOcr(msg.image, msg);
-          sendResponse({ ok: true, result: r });
+        case 'OCR':
+          sendResponse({ ok: true, result: await doOcr(msg.image) });
           break;
-        }
-        case 'DISCONNECT': {
+        case 'DISCONNECT':
           disconnectHost();
           sendResponse({ ok: true });
           break;
-        }
-        case 'GET_SETTINGS': {
+        case 'GET_SETTINGS':
           await ensureDefaults();
           sendResponse({ ok: true, settings: await getSettings(), stats: await getStats() });
           break;
-        }
-        case 'SAVE_SETTINGS': {
+        case 'SAVE_SETTINGS':
           sendResponse({ ok: true, settings: await saveSettings(msg.settings) });
           break;
-        }
-        case 'BUMP_STATS': {
+        case 'BUMP_STATS':
           sendResponse({ ok: true, stats: await bumpStats(msg.delta) });
           break;
-        }
-        case 'LOG': {
+        case 'LOG':
           sendResponse({ ok: true, count: await addLog(msg.entry || {}) });
           break;
-        }
-        case 'GET_LOG': {
+        case 'GET_LOG':
           sendResponse({ ok: true, log: await getLog() });
           break;
-        }
-        case 'CLEAR_LOG': {
+        case 'CLEAR_LOG':
           await chrome.storage.local.set({ debuglog: [] });
           sendResponse({ ok: true });
           break;
-        }
+        case 'INJECT_NOW':
+          if (msg.tabId && msg.url) await inject(msg.tabId, msg.url);
+          sendResponse({ ok: true });
+          break;
         default:
           sendResponse({ ok: false, error: 'unknown message' });
       }
@@ -231,21 +281,3 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   })();
   return true;
 });
-
-chrome.runtime.onInstalled.addListener(() => { ensureDefaults(); });
-chrome.runtime.onStartup.addListener(() => { ensureDefaults(); });
-
-async function ensureDefaults() {
-  const got = await chrome.storage.local.get(['settings', 'stats']);
-  const patch = {};
-  if (!got.settings) {
-    let preset = {};
-    try {
-      const r = await fetch(chrome.runtime.getURL('src/preset.json'));
-      if (r.ok) preset = await r.json();
-    } catch (e) { /* 没有 preset 就用默认值 */ }
-    patch.settings = Object.assign({}, DEFAULTS.settings, preset);
-  }
-  if (!got.stats) patch.stats = DEFAULTS.stats;
-  if (Object.keys(patch).length) await chrome.storage.local.set(patch);
-}
