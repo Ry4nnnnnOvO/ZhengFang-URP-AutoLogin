@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>自检 · NCNU 教务一键登录</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#e5e7eb; --text:#111827; --sub:#6b7280; --brand:#c62828; }
+  @media (prefers-color-scheme: dark) { :root{ --bg:#111318; --card:#1a1d24; --line:#2a2f39; --text:#e5e7eb; --sub:#9ca3af; } }
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);
+    font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:28px 20px 60px}
+  h1{font-size:20px;margin:0 0 4px} .lead{color:var(--sub);margin:0 0 20px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+  button{padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer;font-size:13px}
+  button.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .row{display:flex;align-items:center;gap:12px;margin:10px 0}
+  .samples{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+  .s{border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
+  .s img{width:100%;image-rendering:pixelated;border-radius:6px}
+  .s .r{font-size:13px;margin-top:6px}
+  .s .m{font-size:11px;color:var(--sub)}
+  .ok{color:#059669}.err{color:#c62828}.warn{color:#b45309}
+  code{background:rgba(127,127,127,.14);padding:1px 5px;border-radius:4px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>自检</h1>
+  <p class="lead">这里不连接学校服务器：只验证“扩展 ↔ 本机 ddddocr 宿主”这条链路是否正常。</p>
+
+  <div class="card">
+    <div class="row">
+      <button id="ping" class="primary">测试宿主连接</button>
+      <span id="pingState" class="m">未测试</span>
+    </div>
+    <div class="row">
+      <button id="run">识别下面 3 张样本</button>
+      <span id="runState" class="m"></span>
+    </div>
+    <div class="samples" id="samples"></div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;color:var(--sub)">
+      宿主不可用时：在项目目录执行 <code>powershell -NoProfile -ExecutionPolicy Bypass -File host\install_host.ps1</code>，
+      然后回到 <code>edge://extensions</code> 点“重新加载”。
+    </div>
+  </div>
+</div>
+<script src="selfcheck.js"></script>
+</body>
+</html>

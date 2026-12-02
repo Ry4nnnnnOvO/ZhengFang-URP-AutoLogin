@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --bg:#fff; --text:#111827; --sub:#6b7280; --line:#e5e7eb; --brand:#c62828; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16181d; --text:#e5e7eb; --sub:#9ca3af; --line:#2a2f39; } }
+  * { box-sizing: border-box; }
+  body { width: 300px; margin:0; background:var(--bg); color:var(--text);
+    font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  .p { padding: 14px 14px 12px; }
+  .title { display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:10px; }
+  .dot { width:8px;height:8px;border-radius:50%;background:#9ca3af; }
+  .dot.ok { background:#059669; } .dot.err { background:#c62828; } .dot.warn{background:#b45309;}
+  .kv { display:flex; justify-content:space-between; gap:10px; color:var(--sub); font-size:12px; margin:4px 0; }
+  .kv b { color:var(--text); font-weight:600; }
+  .muted { color:var(--sub); font-size:12px; }
+  .btns { display:flex; gap:8px; margin-top:12px; }
+  button { flex:1; padding:8px 10px; border-radius:8px; border:1px solid var(--line);
+    background:transparent; color:var(--text); cursor:pointer; font-size:13px; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  hr { border:none; border-top:1px solid var(--line); margin:10px 0; }
+  code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
+</style>
+</head>
+<body>
+<div class="p">
+  <div class="title"><span class="dot" id="dot"></span><span id="headline">检查中…</span></div>
+  <div class="kv"><span>宿主</span><b id="hostState">—</b></div>
+  <div class="kv"><span>账号</span><b id="acct">—</b></div>
+  <div class="kv"><span>上次识别</span><b id="lastOcr">—</b></div>
+  <div class="kv"><span>成功 / 尝试</span><b id="ratio">—</b></div>
+  <hr>
+  <div class="muted" id="tip">打开教务系统登录页会自动登录。</div>
+  <div class="btns">
+    <button id="run" class="primary">立即登录</button>
+    <button id="opts">设置</button>
+  </div>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

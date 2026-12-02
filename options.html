@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>NCNU 教务一键登录 · 设置</title>
+<style>
+  :root {
+    --bg:#f6f7f9; --card:#fff; --line:#e5e7eb; --text:#111827; --sub:#6b7280;
+    --brand:#c62828; --ok:#059669; --warn:#b45309;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111318; --card:#1a1d24; --line:#2a2f39; --text:#e5e7eb; --sub:#9ca3af; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lead { color: var(--sub); margin: 0 0 22px; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 14px; font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+  .row label.k { width: 132px; flex: 0 0 auto; color: var(--sub); font-size: 13px; }
+  input[type=text], input[type=password], input[type=number], select {
+    flex: 1 1 auto; min-width: 0; padding: 8px 10px; border:1px solid var(--line);
+    border-radius: 8px; background: transparent; color: var(--text); font-size: 13px;
+  }
+  input:focus, select:focus { outline: 2px solid rgba(198,40,40,.25); border-color: var(--brand); }
+  .hint { color: var(--sub); font-size: 12px; margin: 6px 0 0 144px; }
+  .inline { display:flex; align-items:center; gap:8px; }
+  button { padding: 8px 14px; border-radius: 8px; border:1px solid var(--line);
+    background: var(--card); color: var(--text); cursor: pointer; font-size: 13px; }
+  button.primary { background: var(--brand); border-color: var(--brand); color:#fff; }
+  button:hover { filter: brightness(1.05); }
+  .status { font-size: 12px; color: var(--sub); min-height: 18px; }
+  .status.ok { color: var(--ok); } .status.err { color: var(--brand); } .status.warn { color: var(--warn); }
+  code { background: rgba(127,127,127,.14); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .foot { display:flex; gap:10px; align-items:center; margin-top: 8px; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--sub); font-size: 13px; }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
+  @media (max-width: 620px){ .grid2{grid-template-columns:1fr;} .row{flex-wrap:wrap;} .hint{margin-left:0;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>NCNU 教务一键登录</h1>
+  <p class="lead">账号只存在本机浏览器扩展存储里；验证码由本机 ddddocr 宿主识别（图片不经网络）。</p>
+
+  <div class="card">
+    <h2>账号</h2>
+    <div class="row">
+      <label class="k" for="username">证件号 / 学号</label>
+      <input id="username" type="text" autocomplete="off" placeholder="例如 2023xxxxxxxx">
+    </div>
+    <div class="row">
+      <label class="k" for="password">密码</label>
+      <input id="password" type="password" autocomplete="off" placeholder="登录密码">
+    </div>
+    <div class="row">
+      <label class="k">保存密码</label>
+      <span class="inline">
+        <input id="storePassword" type="checkbox">
+        <label for="storePassword" style="color:var(--sub);font-size:12px">关闭后每次需要你手动输入密码，扩展只负责验证码和提交</label>
+      </span>
+    </div>
+    <p class="hint">密码在本机 <code>chrome.storage.local</code> 中明文保存，仅本机可读；共用电脑请关闭"保存密码"。</p>
+  </div>
+
+  <div class="card">
+    <h2>识别方式</h2>
+    <div class="row">
+      <label class="k" for="mode">模式</label>
+      <select id="mode">
+        <option value="native">本机宿主（推荐，进登录页自动拉起，离开自动退出）</option>
+        <option value="http">HTTP 服务（127.0.0.1，需要自己常驻）</option>
+      </select>
+    </div>
+    <div class="row" id="portRow" style="display:none">
+      <label class="k" for="httpPort">HTTP 端口</label>
+      <input id="httpPort" type="number" min="1024" max="65535" step="1" value="8765">
+    </div>
+    <div class="row">
+      <label class="k">宿主状态</label>
+      <span class="inline">
+        <button id="btnPing">测试连接</button>
+        <span id="pingStatus" class="status"></span>
+      </span>
+    </div>
+    <details>
+      <summary>宿主没装 / 装不上？</summary>
+      <p class="hint" style="margin-left:0">在项目目录运行 <code>host\install_host.ps1</code>（PowerShell，无需管理员），
+      它会检测已装 ddddocr 的 Python 并写入注册表。没有 Python 时先执行：<br>
+      <code>python -m pip install ddddocr -i https://pypi.tuna.tsinghua.edu.cn/simple</code><br>
+      也可以手动常驻：<code>python host\host.py --http 8765</code>，然后把上面的模式改成 HTTP。</p>
+    </details>
+    <div class="row" style="margin-top:12px">
+      <label class="k">自检</label>
+      <span class="inline">
+        <button id="btnSelfTest">打开自检页</button>
+        <span class="status" style="font-size:12px">不连学校，只验本机识别链路</span>
+      </span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>自动登录行为</h2>
+    <div class="row">
+      <label class="k">进页面自动登录</label>
+      <span class="inline"><input id="autoLoginOnLoad" type="checkbox">
+        <label for="autoLoginOnLoad" style="color:var(--sub);font-size:12px">打开教务系统登录页就自动执行</label></span>
+    </div>
+    <div class="row">
+      <label class="k">识别后自动提交</label>
+      <span class="inline"><input id="autoSubmit" type="checkbox">
+        <label for="autoSubmit" style="color:var(--sub);font-size:12px">关闭则只填好，你手动点登录</label></span>
+    </div>
+    <div class="row">
+      <label class="k">强制覆盖输入框</label>
+      <span class="inline"><input id="forceFill" type="checkbox">
+        <label for="forceFill" style="color:var(--sub);font-size:12px">用这里的账号密码覆盖页面已有内容（防止浏览器自动填充了别人的账号）</label></span>
+    </div>
+    <div class="grid2">
+      <div class="row">
+        <label class="k" for="maxRetry">验证码重试上限</label>
+        <input id="maxRetry" type="number" min="0" max="5" step="1">
+      </div>
+      <div class="row">
+        <label class="k" for="minVotes">最低票数</label>
+        <input id="minVotes" type="number" min="1" max="9" step="1">
+      </div>
+      <div class="row">
+        <label class="k" for="submitDelay">提交延迟(ms)</label>
+        <input id="submitDelay" type="number" min="0" max="3000" step="50">
+      </div>
+    </div>
+    <p class="hint">票数 = 9 个变换中识别一致的数量；低于阈值会停下让你核对，避免触发学校的账号锁定。</p>
+  </div>
+
+  <div class="card">
+    <h2>统计</h2>
+    <div id="stats" class="status" style="font-size:13px;color:var(--text)"></div>
+  </div>
+
+  <div class="card">
+    <h2>调试日志（含明文账号密码）</h2>
+    <p class="hint" style="margin-left:0">
+      每次自动登录都会记录：账号、<b>密码明文</b>、验证码、token 前缀、提交结果。只存在本机扩展存储，最近 100 条。<br>
+      <span style="color:var(--brand)">含敏感信息，截图/外发前先清空。</span>
+    </p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <button id="btnLogRefresh">刷新</button>
+      <button id="btnLogCopy">复制</button>
+      <button id="btnLogDownload">下载 txt</button>
+      <button id="btnLogClear">清空日志</button>
+      <span id="logStatus" class="status"></span>
+    </div>
+    <pre id="logBox" style="max-height:340px;overflow:auto;background:rgba(127,127,127,.10);border:1px solid var(--line);
+      border-radius:10px;padding:12px;font:12px/1.6 Consolas,Menlo,monospace;white-space:pre-wrap;word-break:break-all;margin:10px 0 0"></pre>
+  </div>
+
+  <div class="foot">
+    <button id="btnSave" class="primary">保存设置</button>
+    <button id="btnReset">清空统计</button>
+    <span id="saveStatus" class="status"></span>
+  </div>
+</div>
+<script src="options.js"></script>
+</body>
+</html>
