@@ -1,11 +1,6 @@
 /**
- * 后台 service worker
- *
- * 职责：
- *  1. 通过 Native Messaging 拉起本机 ddddocr 宿主（cn.edu.ncnu.jwxt.ocr），
- *     把验证码图片发过去、拿识别结果回来；连接空闲/页面跳转后宿主自动退出。
- *  2. 也可切到 HTTP 模式（127.0.0.1:PORT），适合你自己常驻一个服务的情况。
- *  3. 保存账号配置与统计。
+ * 后台 service worker：配置存储、统计、以及把验证码图片转发给本地识别宿主。
+ * 支持两种通道：Native Messaging（默认）与 HTTP（127.0.0.1）。
  */
 
 const HOST_NAME = 'cn.edu.ncnu.jwxt.ocr';
@@ -157,7 +152,6 @@ async function doOcr(base64, opts) {
   return res;
 }
 
-/** 主动断开宿主（页面跳转/登录成功时调用，宿主进程随之退出） */
 function disconnectHost() {
   if (port) {
     try { port.disconnect(); } catch (e) { /* noop */ }
@@ -165,7 +159,6 @@ function disconnectHost() {
   }
 }
 
-/** 调试日志：环形保存最近 100 条（含明文账号密码，仅存本机） */
 async function addLog(entry) {
   const got = await chrome.storage.local.get(['debuglog']);
   const arr = got.debuglog || [];
@@ -242,10 +235,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 chrome.runtime.onInstalled.addListener(() => { ensureDefaults(); });
 chrome.runtime.onStartup.addListener(() => { ensureDefaults(); });
 
-/**
- * 初始化配置：若本地从未保存过 settings，则用 src/preset.json 预置账号密码。
- * 一旦用户在设置页保存过，就不再读 preset（不会覆盖用户改动）。
- */
 async function ensureDefaults() {
   const got = await chrome.storage.local.get(['settings', 'stats']);
   const patch = {};

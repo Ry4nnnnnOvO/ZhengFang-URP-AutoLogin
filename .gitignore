@@ -1,2 +1,15 @@
+# 本地/运行时产物
+node_modules/
 *.log
+*.pyc
 __pycache__/
+
+# 个人配置与生成物
+extension/src/preset.json
+host/python_path.txt
+host/cn.edu.ncnu.jwxt.ocr.json
+
+# 开发期临时文件
+_src_backup/
+tools/
+*.zip

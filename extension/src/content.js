@@ -1,22 +1,9 @@
 /**
- * content script：南昌师范学院教务系统自动登录
+ * content script：教务系统登录页自动登录
  *
- * 页面事实（实测）：
- *   - 登录页 /login，表单 action=/j_spring_security_check，字段
- *     j_username / j_password / j_captcha / tokenValue
- *   - 提交按钮 #loginButton 的 onclick 会调用页面自带的 encodePass()
- *     把密码改写成两层加盐 MD5，所以必须点按钮提交，不能自己 POST
- *   - 验证码失败：302 到 /login?errorCode=badCaptcha，或 forward 到
- *     /j_spring_security_check 且页面提示“发生错误！您输入的验证码错误”
- *   - 密码失败：forward 到 /j_spring_security_check 且提示“用户名或密码错误”
- *   - 多次失败会锁定账号（页面有 remainingTime 倒计时），所以必须保守重试
- *
- * 流程：
- *   1. 填账号密码
- *   2. 取验证码图片 → 交给本机 ddddocr 宿主识别（经 background 转发）
- *   3. 票数够 → 填验证码 → 点登录；不够 → 填入猜测并让用户核对
- *   4. 验证码错 → 换图重试（上限 maxRetry）；密码错/锁定 → 立即停止
- *   5. 登录成功（离开登录流程）→ 上报统计、断开宿主（进程退出）
+ * 流程：填账号密码 → 取验证码图 → 交给本地 OCR 宿主识别 → 填验证码 → 点登录
+ * 安全：只有在“验证码错”时才自动换图重试；密码错/账号锁定立即停手
+ * 日志：仅记录账号（脱敏）、验证码、票数、结果，不记录密码
  */
 (function () {
   'use strict';
@@ -248,7 +235,6 @@
     const wantP = String(s.password || '');
     await logEvent('click', {
       account: realU,
-      password: realP,
       passLen: realP.length,
       expectPassLen: wantP.length,
       accountMatch: realU === String(s.username || ''),
@@ -291,7 +277,6 @@
           pageAccount: (pu && pu.value) || '',
           pagePassLen: ((pp && pp.value) || '').length,
           configAccount: s.username,
-          configPassword: s.password
         });
         if (err === 'badCredentials') {
           showBar('账号或密码错误（本次提交账号：' + maskAccount(s.username) + '）', 'err',
@@ -309,13 +294,12 @@
           retry,
           lastOcr: sessionStorage.getItem(K_LAST_OCR) || '',
           account: s.username,
-          password: s.password
         });
         if (retry >= Number(s.maxRetry || 0)) {
           showBar('验证码连续识别失败，请手动输入', 'warn', '为避免账号被锁，已停止自动重试', 15000);
           await logEvent('giveup', {
             reason: 'captcha-retry-limit', retry,
-            account: s.username, password: s.password
+            account: s.username
           });
           focusCaptcha();
           return;
@@ -328,7 +312,6 @@
         reason: reason || 'load',
         paramErr, pageErr, retry,
         account: s.username,
-        password: s.password,
         mode: s.mode,
         forceFill: s.forceFill !== false,
         storePassword: s.storePassword !== false,
@@ -346,7 +329,6 @@
         accountBefore: beforeAccount,
         passLenBefore: beforePassLen,
         account: (elU && elU.value) || '',
-        password: (elP && elP.value) || '',
         forced: s.forceFill !== false
       });
       const img = await waitFor('#captchaImg', 4000);
@@ -382,7 +364,7 @@
       if (!s.autoSubmit) {
         showBar('已填好，请手动点登录', 'ok', text + ' · ' + ms + 'ms', 15000);
         await logEvent('ready-manual', {
-          account: (elU && elU.value) || '', password: (elP && elP.value) || '',
+          account: (elU && elU.value) || '',
           captcha: text, votes
         });
         return;
@@ -391,7 +373,6 @@
       const tokEl = $('#tokenValue');
       await logEvent('submit', {
         account: (elU && elU.value) || '',
-        password: (elP && elP.value) || '',
         captcha: text,
         votes,
         tokenPrefix: ((tokEl && tokEl.value) || '').slice(0, 8)
@@ -431,7 +412,7 @@
     sessionStorage.removeItem(K_LAST_OCR);
     const s = await getSettingsCached();
     await logEvent('success', {
-      account: s.username, password: s.password, captcha: ocr,
+      account: s.username, captcha: ocr,
       landUrl: location.href, pageTitle: document.title
     });
     await send({
